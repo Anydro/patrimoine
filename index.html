@@ -39,6 +39,7 @@
   <div class="sub"><div>Actifs<b id="sAct">–</b></div><div>Dettes<b id="sDet">–</b></div><div>Comptes<b id="sNb">–</b></div></div>
 </section>
 
+<div class="bar2"><div class="seg" id="seg"></div><button class="qbtn" id="quick">Mise à jour rapide</button></div>
 <style>
   .card { background:var(--card); border-radius:20px; padding:16px; margin-bottom:14px; box-shadow:var(--shadow); }
   .ct { font-size:13px; color:var(--muted); margin-bottom:10px; }
@@ -76,17 +77,6 @@
   <div class="ct">Répartition des actifs</div>
   <div class="alloc"><svg viewBox="0 0 120 120" id="donut" role="img" aria-label="Répartition des actifs par type"></svg><div class="lg" id="legend"></div></div>
 </section>
-<section class="card" id="intCard" hidden>
-  <div class="ct">Intérêts bruts estimés</div>
-  <div class="big2" id="iTot"></div>
-  <div class="hint" id="iSub"></div>
-  <div id="iList" style="margin-top:8px"></div>
-</section>
-<section class="card" id="topCard" hidden>
-  <div class="ct">Plus grosses lignes</div>
-  <div id="topList"></div>
-</section>
-
 <style>
   .grp { margin-bottom:16px; }
   .gh { display:flex; align-items:center; gap:8px; padding:4px 6px 8px; font-size:13px; color:var(--muted); }
@@ -105,6 +95,25 @@
   .sec h2 { margin:0; font-size:18px; }
   .addb { background:var(--accent); color:#fff; border:0; border-radius:20px; padding:8px 16px; font-weight:600; font-size:14px; cursor:pointer; }
   @media (prefers-color-scheme: dark) { .addb { color:#0b0c10; } }
+  .bar2 { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:14px; }
+  .seg { display:flex; background:var(--card); border-radius:12px; padding:3px; box-shadow:var(--shadow); }
+  .seg button { border:0; background:none; padding:7px 12px; border-radius:9px; font-size:13px; color:var(--muted); cursor:pointer; white-space:nowrap; }
+  .seg button.on { background:var(--accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { .seg button.on { color:#0b0c10; } }
+  .qbtn { background:var(--card); color:var(--accent); border:1.5px solid var(--accent); border-radius:12px; padding:7px 12px; font-weight:600; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .ghb { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; padding:14px 16px; background:var(--card); border-radius:16px; box-shadow:var(--shadow); cursor:pointer; }
+  .ghb .gn { flex:1; font-weight:600; font-size:15px; }
+  #ovQuick .btns { position:sticky; bottom:calc(-1 * (env(safe-area-inset-bottom) + 16px)); background:var(--card); padding:12px 0 4px; margin-top:8px; }
+  .ghb .gs { font-weight:700; font-size:15px; font-variant-numeric:tabular-nums; }
+  .ghb .gp { color:var(--muted); font-size:12px; min-width:34px; text-align:right; }
+  .ghb .chev { color:var(--muted); width:12px; text-align:center; }
+  .grp .list { margin-top:8px; }
+  .qh { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:16px 0 2px; }
+  .qr { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .qr:first-of-type { border-top:0; }
+  .ql { flex:1; min-width:0; }
+  .qr input { width:140px; text-align:right; flex:none; }
+  .qnet { position:sticky; top:0; background:var(--card); padding:8px 0; font-weight:700; font-variant-numeric:tabular-nums; z-index:1; }
   .ver { text-align:center; color:var(--muted); font-size:11px; padding:2px 0 8px; }
   .mid { flex:1; min-width:0; }
   .n { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -130,7 +139,7 @@
   @media (prefers-color-scheme: dark) { .fab { color:#0b0c10; } }
 </style>
 <div class="foot"><button class="link" id="openBk">Sauvegarde / restauration</button><button class="link" id="openPin">Code de verrouillage</button></div>
-<div class="ver">Version 2.1</div>
+<div class="ver">Version 2.3</div>
 
 <style>
   .ov { position:fixed; inset:0; background:rgba(8,10,16,.55); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
@@ -170,7 +179,8 @@
       <div><label for="f-bal">Solde actuel (€)</label><input id="f-bal" inputmode="decimal" placeholder="0" required></div>
       <div><label for="f-rate">Taux annuel brut (%)</label><input id="f-rate" inputmode="decimal" placeholder="Ex. 3,5"></div>
     </div>
-    <div class="hint">Pour une dette, saisis le capital restant dû en positif : il sera déduit du total. Le taux sert aux estimations d'intérêts (laisse vide si inconnu).</div>
+    <div class="hint" id="rateHint"></div>
+    <div class="hint">Pour une dette, saisis le capital restant dû en positif : il sera déduit du total. Le taux sert à estimer les intérêts (laisse vide si inconnu).</div>
     <label>Lignes détaillées (facultatif)</label>
     <div id="f-lines"></div>
     <button type="button" class="addl" id="addLine">+ Ajouter une ligne</button>
@@ -183,6 +193,20 @@
     </div>
     <div class="btns" id="delWrap" hidden><button type="button" class="btn del" id="del">Supprimer ce compte</button></div>
   </form>
+</div>
+
+<div class="ov" id="ovQuick" hidden>
+  <div class="sheet">
+    <h2>Mise à jour rapide</h2>
+    <div class="hint">Corrige les soldes qui ont changé puis enregistre. Les comptes que tu ne touches pas restent comme ils sont. Une seule mise à jour est ajoutée à l'historique.</div>
+    <div class="qnet" id="qNet"></div>
+    <div id="qList"></div>
+    <div class="btns">
+      <button type="button" class="btn" id="qCancel">Annuler</button>
+      <button type="button" class="btn pri" id="qSave">Enregistrer</button>
+    </div>
+    <div class="hint" id="qMsg"></div>
+  </div>
 </div>
 
 <div class="ov" id="ovBk" hidden>
@@ -284,8 +308,9 @@
     var a = m[1]; if (!a.stroke) { for (var q in f) a[q] = f[q]; }
     s.append(sv(m[0], a)); return s;
   }
-  var storageOk = true, S = load(), hidden = false, editing = null, delArmed = false, range = "all";
-  try { hidden = localStorage.getItem(HIDE) === "1"; } catch (e) {}
+  var VUE = "mon-patrimoine-vue";
+  var storageOk = true, S = load(), hidden = false, editing = null, delArmed = false, range = "all", compact = false, expanded = {};
+  try { hidden = localStorage.getItem(HIDE) === "1"; compact = localStorage.getItem(VUE) === "1"; } catch (e) {}
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
@@ -388,37 +413,15 @@
     $("hFrom").textContent = fd(pts[0]); $("hTo").textContent = fd(lp);
   }
 
-  function renderInterest() {
-    var card = $("intCard");
-    var earn = S.accounts.filter(function (a) { return a.type !== "dette" && a.rate > 0; });
-    var cost = S.accounts.filter(function (a) { return a.type === "dette" && a.rate > 0; });
-    card.hidden = !(earn.length || cost.length);
-    if (card.hidden) return;
-    var ye = earn.reduce(function (s, a) { return s + a.balance * a.rate / 100; }, 0);
-    var yc = cost.reduce(function (s, a) { return s + a.balance * a.rate / 100; }, 0);
-    $("iTot").textContent = money0(ye) + " / an";
-    $("iSub").textContent = (hidden ? "•••• €" : nf0.format(ye / 12)) + " par mois, avant impôts et prélèvements sociaux. Estimation sur les soldes actuels."
-      + (yc > 0 ? " Intérêts de tes dettes : environ " + money0(yc) + " par an." : "");
-    var list = $("iList"); list.replaceChildren();
-    earn.concat(cost).sort(function (a, b) { return b.balance * b.rate - a.balance * a.rate; }).forEach(function (a) {
-      var row = el("div", "il"), l = el("div");
-      l.append(el("div", "", a.name + (a.inst ? " · " + a.inst : "")), el("div", "s", pc(a.rate) + " brut" + (a.type === "dette" ? " (à payer)" : "")));
-      row.append(l, el("div", "r" + (a.type === "dette" ? " neg" : ""), (a.type === "dette" ? "−" : "") + money0(a.balance * a.rate / 100)));
-      list.append(row);
-    });
-  }
-
-  function renderTop() {
-    var assets = S.accounts.filter(function (a) { return a.type !== "dette"; });
-    var total = sum(assets), all = [];
-    assets.forEach(function (a) { a.lines.forEach(function (l) { all.push({ label: l.label, acc: a.name, amount: l.amount }); }); });
-    $("topCard").hidden = !all.length;
-    var box = $("topList"); box.replaceChildren();
-    all.sort(function (x, y) { return y.amount - x.amount; }).slice(0, 6).forEach(function (l) {
-      var row = el("div", "tl"), left = el("div", "l");
-      left.append(el("div", "n", l.label), el("div", "s", l.acc + (total > 0 ? " · " + pc(l.amount / total * 100) + " du total" : "")));
-      row.append(left, el("div", "r", money0(l.amount)));
-      box.append(row);
+  function renderSeg() {
+    var seg = $("seg"); seg.replaceChildren();
+    [[false, "Complète"], [true, "Allégée"]].forEach(function (o) {
+      var b = el("button", o[0] === compact ? "on" : "", o[1]); b.type = "button";
+      b.addEventListener("click", function () {
+        compact = o[0]; try { localStorage.setItem(VUE, compact ? "1" : "0"); } catch (e) {}
+        render();
+      });
+      seg.append(b);
     });
   }
 
@@ -446,7 +449,9 @@
     $("allocCard").hidden = !segs.length || pos <= 0;
     if (segs.length && pos > 0) drawDonut(segs, pos);
 
-    renderHistory(); renderInterest(); renderTop();
+    renderHistory();
+    renderSeg();
+    if (compact) { $("histCard").hidden = true; $("allocCard").hidden = true; }
 
     var app = $("app"); app.replaceChildren();
     if (!accs.length) { app.append(el("div", "empty", "Aucun compte pour l'instant. Touche « Ajouter un compte » pour commencer.")); return; }
@@ -474,14 +479,22 @@
           lw.append(ln);
         });
         if (sorted.length > 4) lw.append(el("div", "ln", "+ " + (sorted.length - 4) + " autre(s) ligne(s)"));
-        if (a.rate > 0) mid.append(el("span", "rt", pc(a.rate) + " brut · ≈ " + money0(a.balance * a.rate / 100) + " / an"));
         if (a.note) mid.append(el("div", "nt", a.note.split("\n")[0]));
         b.append(avw, mid, el("div", "a" + (t.k === "dette" ? " neg" : ""), money(t.k === "dette" ? -a.balance : a.balance)));
         if (sorted.length) b.append(lw);
         b.addEventListener("click", function () { openForm(a); });
         box.append(b);
       });
-      g.append(gh, box); app.append(g);
+      if (compact) {
+        var gb = el("button", "ghb"); gb.type = "button";
+        gb.append(shapeSvg(t.k, t.c, 13), el("span", "gn", t.l), el("span", "gs", money(t.k === "dette" ? -sum(list) : sum(list))));
+        if (t.k !== "dette" && pos > 0) gb.append(el("span", "gp", Math.round(sum(list) / pos * 100) + " %"));
+        gb.append(el("span", "chev", expanded[t.k] ? "▾" : "›"));
+        gb.addEventListener("click", function () { expanded[t.k] = !expanded[t.k]; render(); });
+        g.append(gb);
+        if (expanded[t.k]) g.append(box);
+      } else { g.append(gh, box); }
+      app.append(g);
     });
   }
 
@@ -511,6 +524,12 @@
     if (bal !== null) txt += tot > bal + 0.005 ? " — dépasse le solde du compte." : " · reste non détaillé : " + nf.format(rnd2(bal - tot));
     h.textContent = txt;
   }
+  function updRate() {
+    var bal = parseAmount($("f-bal").value), r = parseAmount($("f-rate").value), h = $("rateHint");
+    if (bal === null || !(r > 0)) { h.textContent = ""; return; }
+    var y = bal * r / 100;
+    h.textContent = ($("f-type").value === "dette" ? "Intérêts à payer" : "Intérêts estimés") + " : environ " + money0(y) + " par an, soit " + money0(y / 12) + " par mois (brut, avant impôts et prélèvements sociaux).";
+  }
   var colorChoice;
   function openForm(a) {
     editing = a || null; delArmed = false; colorChoice = undefined;
@@ -524,7 +543,7 @@
     $("f-note").value = a ? (a.note || "") : "";
     $("f-lines").replaceChildren();
     if (a) a.lines.forEach(addLineRow);
-    updLines();
+    updLines(); updRate();
     $("delWrap").hidden = !a;
     $("del").textContent = "Supprimer ce compte";
     $("ovForm").hidden = false;
@@ -550,7 +569,9 @@
   $("colorReset").addEventListener("click", function () {
     colorChoice = null; $("f-color").value = bankColor({ inst: $("f-inst").value, name: $("f-name").value });
   });
-  $("f-bal").addEventListener("input", updLines);
+  $("f-bal").addEventListener("input", function () { updLines(); updRate(); });
+  $("f-rate").addEventListener("input", updRate);
+  $("f-type").addEventListener("change", updRate);
   $("cancel").addEventListener("click", closeForm);
   $("del").addEventListener("click", function () {
     if (!delArmed) { delArmed = true; $("del").textContent = "Confirmer la suppression"; return; }
@@ -563,6 +584,53 @@
     hidden = !hidden;
     try { localStorage.setItem(HIDE, hidden ? "1" : "0"); } catch (e) {}
     render();
+  });
+
+  /* ---------- Mise à jour rapide ---------- */
+  var quickInputs = [];
+  function currentNet() {
+    return sum(S.accounts.filter(function (a) { return a.type !== "dette"; })) - sum(S.accounts.filter(function (a) { return a.type === "dette"; }));
+  }
+  function updQuick() {
+    var assets = 0, debts = 0, changed = 0;
+    quickInputs.forEach(function (q) {
+      var v = parseAmount(q.inp.value); if (v === null) v = q.a.balance;
+      if (Math.abs(v - q.a.balance) > 0.004) changed++;
+      if (q.a.type === "dette") debts += v; else assets += v;
+    });
+    var nn = assets - debts, diff = nn - currentNet();
+    $("qNet").textContent = "Patrimoine net : " + money(nn) + (Math.abs(diff) > 0.004 ? " (" + (diff > 0 ? "+" : "−") + money(Math.abs(diff)) + ")" : "");
+    $("qMsg").textContent = changed ? changed + " compte(s) modifié(s)." : "";
+  }
+  function openQuick() {
+    var box = $("qList"); box.replaceChildren(); quickInputs = [];
+    TYPES.forEach(function (t) {
+      var list = S.accounts.filter(function (a) { return a.type === t.k; }).sort(function (a, b) { return b.balance - a.balance; });
+      if (!list.length) return;
+      box.append(el("div", "qh", t.l + (t.k === "dette" ? " (capital restant dû)" : "")));
+      list.forEach(function (a) {
+        var row = el("div", "qr"), left = el("div", "ql");
+        left.append(el("div", "n", a.name), el("div", "s", a.inst || ""));
+        var inp = el("input"); inp.setAttribute("inputmode", "decimal"); inp.value = String(a.balance).replace(".", ",");
+        inp.setAttribute("aria-label", a.name + (a.inst ? " " + a.inst : ""));
+        inp.addEventListener("input", updQuick);
+        inp.addEventListener("focus", function () { try { inp.select(); } catch (e) {} });
+        row.append(left, inp); box.append(row); quickInputs.push({ a: a, inp: inp });
+      });
+    });
+    if (!quickInputs.length) box.append(el("div", "empty", "Ajoute d'abord un compte."));
+    updQuick(); $("qMsg").textContent = ""; $("ovQuick").hidden = false;
+  }
+  $("quick").addEventListener("click", openQuick);
+  $("qCancel").addEventListener("click", function () { $("ovQuick").hidden = true; });
+  $("qSave").addEventListener("click", function () {
+    var n = 0, now = new Date().toISOString();
+    quickInputs.forEach(function (q) {
+      var v = parseAmount(q.inp.value);
+      if (v !== null && Math.abs(v - q.a.balance) > 0.004) { q.a.balance = v; q.a.updated = now; n++; }
+    });
+    if (n) commit();
+    $("ovQuick").hidden = true;
   });
 
   /* ---------- Sauvegarde ---------- */
@@ -747,7 +815,7 @@
 
   /* ---------- Démarrage ---------- */
   TYPES.forEach(function (t) { var o = el("option", "", t.l); o.value = t.k; $("f-type").append(o); });
-  [$("ovForm"), $("ovBk"), $("ovPin")].forEach(function (ov) { ov.addEventListener("click", function (e) { if (e.target === ov) ov.hidden = true; }); });
+  [$("ovForm"), $("ovBk"), $("ovPin"), $("ovQuick")].forEach(function (ov) { ov.addEventListener("click", function (e) { if (e.target === ov) ov.hidden = true; }); });
   buildPad();
   if (!storageOk) $("warn").hidden = false;
   render();
