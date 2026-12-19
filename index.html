@@ -9,12 +9,13 @@
 <link rel="apple-touch-icon" href="icon.png">
 <title>Mon patrimoine</title>
 <style>
-  :root { --bg:#f2f4f8; --card:#fff; --text:#15171c; --muted:#6a7280; --line:#e8ebf0; --accent:#2563eb; --neg:#c0392b; --shadow:0 1px 2px rgba(20,30,60,.05), 0 6px 18px rgba(20,30,60,.06); }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0b0c10; --card:#17191f; --text:#f1f2f5; --muted:#9097a3; --line:#262a32; --accent:#7aa7ff; --neg:#ff7b6b; --shadow:none; } }
+  :root { --bg:#f2f4f8; --card:#fff; --text:#15171c; --muted:#6a7280; --line:#e8ebf0; --accent:#2563eb; --neg:#c0392b; --pos:#1e8e5a; --shadow:0 1px 2px rgba(20,30,60,.05), 0 6px 18px rgba(20,30,60,.06); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0b0c10; --card:#17191f; --text:#f1f2f5; --muted:#9097a3; --line:#262a32; --accent:#7aa7ff; --neg:#ff7b6b; --pos:#4cd08d; --shadow:none; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system, system-ui, "SF Pro Text", sans-serif;
          padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 100px); max-width:560px; margin-inline:auto; }
   button { font:inherit; color:inherit; }
+  [hidden] { display:none !important; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -41,6 +42,15 @@
 <style>
   .card { background:var(--card); border-radius:20px; padding:16px; margin-bottom:14px; box-shadow:var(--shadow); }
   .ct { font-size:13px; color:var(--muted); margin-bottom:10px; }
+  .chead { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
+  .chead .ct { margin:0; }
+  .var { font-weight:700; font-variant-numeric:tabular-nums; font-size:15px; margin-top:2px; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  .chips { display:flex; gap:5px; }
+  .chip { white-space:nowrap; flex:none; border:0; background:var(--bg); border-radius:10px; padding:5px 10px; font-size:12px; cursor:pointer; color:var(--muted); }
+  .chip.on { background:var(--accent); color:#fff; }
+  #hChart { width:100%; height:auto; display:block; }
+  .axis { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:2px; }
   .alloc { display:flex; align-items:center; gap:16px; }
   .alloc svg { width:118px; height:118px; flex:none; }
   .lg { flex:1; min-width:0; display:grid; gap:7px; font-size:13px; }
@@ -48,10 +58,33 @@
   .lg .t { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .lg .p { color:var(--muted); font-variant-numeric:tabular-nums; }
   .dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  .big2 { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .hint { font-size:12px; color:var(--muted); margin-top:4px; }
+  .il, .tl { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--line); font-size:14px; }
+  .il:first-child, .tl:first-child { border-top:0; }
+  .il .r, .tl .r { white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
+  .il .s, .tl .s { color:var(--muted); font-size:12px; font-weight:400; }
+  .tl .l { min-width:0; } .tl .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
+<section class="card" id="histCard" hidden>
+  <div class="chead"><div><div class="ct">Évolution du patrimoine net</div><div class="var" id="hVar"></div></div><div class="chips" id="chips"></div></div>
+  <svg id="hChart" viewBox="0 0 320 110" role="img" aria-label="Courbe du patrimoine net"></svg>
+  <div class="axis"><span id="hFrom"></span><span id="hTo"></span></div>
+  <div class="hint" id="hMsg"></div>
+</section>
 <section class="card" id="allocCard" hidden>
   <div class="ct">Répartition des actifs</div>
   <div class="alloc"><svg viewBox="0 0 120 120" id="donut" role="img" aria-label="Répartition des actifs par type"></svg><div class="lg" id="legend"></div></div>
+</section>
+<section class="card" id="intCard" hidden>
+  <div class="ct">Intérêts bruts estimés</div>
+  <div class="big2" id="iTot"></div>
+  <div class="hint" id="iSub"></div>
+  <div id="iList" style="margin-top:8px"></div>
+</section>
+<section class="card" id="topCard" hidden>
+  <div class="ct">Plus grosses lignes</div>
+  <div id="topList"></div>
 </section>
 
 <style>
@@ -60,7 +93,7 @@
   .gh .gn { flex:1; font-weight:600; color:var(--text); }
   .gh .gs { font-variant-numeric:tabular-nums; }
   .list { background:var(--card); border-radius:20px; overflow:hidden; box-shadow:var(--shadow); }
-  .row { all:unset; display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; padding:13px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .row { all:unset; display:flex; flex-wrap:wrap; align-items:flex-start; gap:0 12px; width:100%; box-sizing:border-box; padding:13px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
   .row:last-child { border-bottom:0; }
   .row:active { background:var(--bg); }
   .av { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; font-weight:700; font-size:15px; flex:none; }
@@ -68,32 +101,29 @@
   .n { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .s { color:var(--muted); font-size:12px; }
   .nt { color:var(--muted); font-size:12px; font-style:italic; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-top:1px; }
-  .a { font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  .neg { color:var(--neg); }
+  .lw { flex-basis:100%; padding-left:50px; margin-top:2px; }
+  .ln { display:flex; justify-content:space-between; gap:8px; color:var(--muted); font-size:12px; margin-top:2px; }
+  .ln span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ln span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .rt { display:inline-block; margin-top:3px; font-size:11px; color:var(--accent); background:var(--bg); border-radius:8px; padding:1px 7px; }
+  .a { font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; padding-top:1px; }
   .empty { text-align:center; color:var(--muted); padding:36px 12px; }
 </style>
-<div class="mig" id="mig" hidden><span>Tes comptes ne sont enregistrés que sur cet appareil.</span><button id="migBtn">Les enregistrer en ligne</button></div>
 <main id="app"></main>
 
 <style>
-  .foot { display:flex; justify-content:center; margin-top:4px; }
-  .stat { text-align:center; font-size:12px; color:var(--muted); min-height:16px; }
-  .mig { background:var(--card); border-radius:16px; padding:12px 14px; margin-bottom:14px; font-size:14px; box-shadow:var(--shadow); display:flex; gap:12px; align-items:center; justify-content:space-between; }
-  .mig button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:9px 14px; font-weight:600; cursor:pointer; white-space:nowrap; }
-  .mig[hidden] { display:none; }
+  .foot { display:flex; justify-content:center; flex-wrap:wrap; margin-top:4px; }
   .link { background:none; border:0; color:var(--accent); cursor:pointer; padding:10px; font-size:14px; }
   .fab { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 16px);
          background:var(--accent); color:#fff; border:0; border-radius:30px; padding:14px 26px; font-weight:600;
-         box-shadow:0 8px 22px rgba(37,99,235,.38); cursor:pointer; }
+         box-shadow:0 8px 22px rgba(37,99,235,.38); cursor:pointer; z-index:5; }
   @media (prefers-color-scheme: dark) { .fab { color:#0b0c10; } }
 </style>
-<div class="foot"><button class="link" id="openBk">Sauvegarde / restauration</button></div>
-<div class="stat" id="stat"></div>
+<div class="foot"><button class="link" id="openBk">Sauvegarde / restauration</button><button class="link" id="openPin">Code de verrouillage</button></div>
 <button class="fab" id="add">+ Ajouter un compte</button>
 
 <style>
   .ov { position:fixed; inset:0; background:rgba(8,10,16,.55); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
-  .ov[hidden] { display:none; }
   .sheet { background:var(--card); width:100%; max-width:560px; border-radius:24px 24px 0 0; padding:20px 18px calc(env(safe-area-inset-bottom) + 16px);
            max-height:92vh; overflow:auto; animation:up .22s ease-out; }
   @keyframes up { from { transform:translateY(40px); opacity:0; } to { transform:none; opacity:1; } }
@@ -109,7 +139,11 @@
   .btn.pri { background:var(--accent); color:#fff; }
   @media (prefers-color-scheme: dark) { .btn.pri { color:#0b0c10; } }
   .btn.del { color:var(--neg); }
-  .hint { font-size:12px; color:var(--muted); margin-top:6px; }
+  .two { display:flex; gap:10px; } .two > div { flex:1; }
+  .lrow { display:flex; gap:6px; margin-top:6px; }
+  .lrow input:first-child { flex:1.6; } .lrow input:nth-child(2) { flex:1; }
+  .lx { background:var(--bg); border:0; border-radius:10px; width:38px; cursor:pointer; color:var(--muted); }
+  .addl { background:none; border:0; color:var(--accent); padding:8px 0; cursor:pointer; font-size:14px; }
 </style>
 <div class="ov" id="ovForm" hidden>
   <form class="sheet" id="form" autocomplete="off">
@@ -120,11 +154,17 @@
     <input id="f-inst" placeholder="Ex. CIC, Fortuneo">
     <label for="f-type">Type</label>
     <select id="f-type"></select>
-    <label for="f-bal">Solde actuel (€)</label>
-    <input id="f-bal" inputmode="decimal" placeholder="0" required>
-    <div class="hint">Pour une dette ou un prêt, saisis le capital restant dû en positif : il sera déduit du total.</div>
+    <div class="two">
+      <div><label for="f-bal">Solde actuel (€)</label><input id="f-bal" inputmode="decimal" placeholder="0" required></div>
+      <div><label for="f-rate">Taux annuel brut (%)</label><input id="f-rate" inputmode="decimal" placeholder="Ex. 3,5"></div>
+    </div>
+    <div class="hint">Pour une dette, saisis le capital restant dû en positif : il sera déduit du total. Le taux sert aux estimations d'intérêts (laisse vide si inconnu).</div>
+    <label>Lignes détaillées (facultatif)</label>
+    <div id="f-lines"></div>
+    <button type="button" class="addl" id="addLine">+ Ajouter une ligne</button>
+    <div class="hint" id="lineHint"></div>
     <label for="f-note">Notes (facultatif)</label>
-    <textarea id="f-note" placeholder="Ex. dont 4 000 € de titres non cotés, taux, date d'échéance…"></textarea>
+    <textarea id="f-note" placeholder="Ex. échéance, conditions, remarques…"></textarea>
     <div class="btns">
       <button type="button" class="btn" id="cancel">Annuler</button>
       <button type="submit" class="btn pri">Enregistrer</button>
@@ -136,12 +176,17 @@
 <div class="ov" id="ovBk" hidden>
   <div class="sheet">
     <h2>Sauvegarde</h2>
-    <div class="hint">Tes données ne sont que dans ce navigateur. Copie ce texte dans une note pour tout restaurer si besoin. N'y mets aucun numéro de compte ni IBAN.</div>
-    <label for="bk">Données actuelles</label>
+    <div class="hint">Tes données ne sont que dans ce navigateur. Garde une sauvegarde dans une note. N'y mets aucun numéro de compte ni IBAN.</div>
+    <label for="bk-pass">Mot de passe pour chiffrer (facultatif)</label>
+    <input id="bk-pass" type="password" placeholder="Laisse vide pour une sauvegarde en clair" autocomplete="new-password">
+    <label for="bk">Sauvegarde</label>
     <textarea id="bk" class="mono" readonly></textarea>
-    <div class="btns"><button class="btn" id="copy">Copier</button></div>
+    <div class="hint" id="bkState"></div>
+    <div class="btns"><button class="btn" id="copy">Copier</button><button class="btn pri" id="share">Partager</button></div>
     <label for="rs">Restaurer depuis une sauvegarde</label>
-    <textarea id="rs" class="mono" placeholder="Colle ici le texte copié"></textarea>
+    <textarea id="rs" class="mono" placeholder="Colle ici le texte de la sauvegarde"></textarea>
+    <label for="rs-pass">Mot de passe de la sauvegarde (si elle est chiffrée)</label>
+    <input id="rs-pass" type="password" autocomplete="off">
     <div class="btns">
       <button class="btn" id="closeBk">Fermer</button>
       <button class="btn pri" id="restore">Restaurer</button>
@@ -150,9 +195,42 @@
   </div>
 </div>
 
+<div class="ov" id="ovPin" hidden>
+  <div class="sheet">
+    <h2>Code de verrouillage</h2>
+    <div class="hint" id="pinMsg"></div>
+    <div class="hint">Le code masque l'appli à l'ouverture et après quelques secondes d'absence. C'est un verrou d'écran, pas un chiffrement des données : pour protéger une sauvegarde, utilise un mot de passe.</div>
+    <div class="btns" id="pinBtns"></div>
+    <div class="btns"><button class="btn" id="closePin">Fermer</button></div>
+  </div>
+</div>
+
+<style>
+  .lock { position:fixed; inset:0; background:var(--bg); z-index:30; display:flex; align-items:center; justify-content:center; }
+  .lk { width:100%; max-width:320px; text-align:center; padding:24px; }
+  .lt { font-size:20px; font-weight:700; }
+  .ls { color:var(--muted); font-size:14px; min-height:20px; margin-top:4px; }
+  .dots { display:flex; justify-content:center; gap:14px; margin:22px 0 26px; }
+  .dots span { width:13px; height:13px; border-radius:50%; border:2px solid var(--muted); }
+  .dots span.on { background:var(--accent); border-color:var(--accent); }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; justify-items:center; }
+  .pk { width:74px; height:74px; border-radius:50%; border:0; background:var(--card); font-size:26px; cursor:pointer; box-shadow:var(--shadow); }
+  .pk:active { background:var(--line); }
+</style>
+<div class="lock" id="lock" hidden>
+  <div class="lk">
+    <div class="lt" id="lt">Code</div>
+    <div class="ls" id="ls"></div>
+    <div class="dots" id="dots"></div>
+    <div class="pad" id="pad"></div>
+    <button class="link" id="lcancel" hidden>Annuler</button>
+    <button class="link" id="lforgot" hidden>Code oublié ?</button>
+  </div>
+</div>
+
 <script>
 (function () {
-  var KEY = "mon-patrimoine-v1", HIDE = "mon-patrimoine-masque";
+  var KEY = "mon-patrimoine-v1", HIDE = "mon-patrimoine-masque", PINK = "mon-patrimoine-code";
   var TYPES = [
     { k: "courant", l: "Comptes courants", c: "#3b82f6" },
     { k: "livret", l: "Livrets et épargne", c: "#14b8a6" },
@@ -164,68 +242,57 @@
     { k: "autre", l: "Autres placements", c: "#64748b" },
     { k: "dette", l: "Dettes et prêts", c: "#c0392b" }
   ];
+  var RANGES = [{ k: "3m", l: "3 mois", days: 92 }, { k: "1y", l: "1 an", days: 366 }, { k: "all", l: "Tout", days: 0 }];
   var NS = "http://www.w3.org/2000/svg";
-  var storageOk = true, S = load(), hidden = false, editing = null, delArmed = false;
+  var FORGOT = "__forgot__";
+  var storageOk = true, S = load(), hidden = false, editing = null, delArmed = false, range = "all";
   try { hidden = localStorage.getItem(HIDE) === "1"; } catch (e) {}
 
-  function load() {
-    try { var r = JSON.parse(localStorage.getItem(KEY)); if (r && Array.isArray(r.accounts)) return r; }
-    catch (e) { storageOk = storageOk && (typeof localStorage !== "undefined"); }
-    return { v: 1, accounts: [] };
-  }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { storageOk = false; $("warn").hidden = false; }
-  }
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
   function sv(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function rnd2(n) { return Math.round(n * 100) / 100; }
   var nf = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2, minimumFractionDigits: 0 });
+  var nf0 = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   function money(n) { return hidden ? "•••• €" : nf.format(n); }
+  function money0(n) { return hidden ? "•••• €" : nf0.format(n); }
+  function pc(x) { return (Math.round(x * 10) / 10).toLocaleString("fr-FR") + " %"; }
   function sum(list) { return list.reduce(function (s, a) { return s + a.balance; }, 0); }
-  var coll = null;
-  function setStat(t) { $("stat").textContent = t; }
-  function persist(a) {
-    if (!coll || !a.id) return;
-    setStat("Enregistrement…");
-    coll.doc(a.id).set(a).then(function () { setStat("Enregistré en ligne ✓"); },
-      function () { setStat("Non enregistré en ligne : copie sur cet appareil seulement."); });
-  }
-  function removeRemote(a) {
-    if (!coll || !a || !a.id) return;
-    coll.doc(a.id).delete().then(function () { setStat("Enregistré en ligne ✓"); },
-      function () { setStat("Suppression en ligne impossible."); });
-  }
-  async function pushAll(list) {
-    if (!coll) return;
-    setStat("Enregistrement…");
-    try {
-      var keep = {}; list.forEach(function (a) { keep[a.id] = 1; });
-      var snap = await coll.get();
-      for (var d of snap.docs) { var o = d.data(); if (o && o.id && !keep[o.id]) await coll.doc(o.id).delete(); }
-      for (var a of list) await coll.doc(a.id).set(a);
-      setStat("Enregistré en ligne ✓");
-    } catch (e) { setStat("Échec de l'enregistrement en ligne."); }
-  }
-  async function syncInit() {
-    try {
-      if (!window.claude || !window.claude.use) { setStat("Données conservées sur cet appareil seulement."); return; }
-      var db = await window.claude.use("db"), user = await window.claude.use("user");
-      if (!db || !user) { setStat("Données conservées sur cet appareil seulement."); return; }
-      var uid = await user.id();
-      if (!uid) { setStat("Données conservées sur cet appareil seulement."); return; }
-      var c = db.collection("data/users/" + uid);
-      var snap = await Promise.race([c.get(), new Promise(function (_, rej) { setTimeout(function () { rej(new Error("timeout")); }, 10000); })]);
-      coll = c;
-      if (snap.metadata && snap.metadata.fromCache) { setStat("Hors ligne : données de cet appareil."); return; }
-      if (snap.docs.length) {
-        S.accounts = snap.docs.map(function (d) { return Object.assign({}, d.data()); });
-        save(); render(); setStat("Enregistré en ligne ✓");
-      } else if (S.accounts.length) { $("mig").hidden = false; }
-      else { setStat("Enregistré en ligne ✓"); }
-    } catch (e) { setStat("Données conservées sur cet appareil seulement."); }
-  }
-  function parseAmount(s) { var n = parseFloat(String(s).replace(/[\s\u00a0\u202f€]/g, "").replace(",", ".")); return isNaN(n) ? null : n; }
+  function parseAmount(s) { var n = parseFloat(String(s).replace(/[\s\u00a0\u202f€%]/g, "").replace(",", ".")); return isNaN(n) ? null : n; }
+  function today() { return new Date().toLocaleDateString("en-CA"); }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
+  function load() {
+    var r = null;
+    try { r = JSON.parse(localStorage.getItem(KEY)); } catch (e) { storageOk = storageOk && (typeof localStorage !== "undefined"); }
+    return normalize(r);
+  }
+  function normalize(r) {
+    var o = { v: 2, accounts: [], history: [] };
+    if (!r || !Array.isArray(r.accounts)) return o;
+    o.accounts = r.accounts.filter(function (a) { return a && typeof a.balance === "number" && a.name; }).map(function (a) {
+      if (!a.id) a.id = newId();
+      if (!Array.isArray(a.lines)) a.lines = [];
+      a.lines = a.lines.filter(function (l) { return l && l.label && typeof l.amount === "number"; });
+      if (typeof a.rate !== "number" || !(a.rate > 0)) a.rate = 0;
+      if (!a.updated) a.updated = new Date().toISOString();
+      return a;
+    });
+    if (Array.isArray(r.history)) o.history = r.history.filter(function (p) { return p && /^\d{4}-\d{2}-\d{2}$/.test(p.d) && typeof p.t === "number"; });
+    return o;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { storageOk = false; $("warn").hidden = false; } }
+  function snapshot() {
+    var assets = sum(S.accounts.filter(function (a) { return a.type !== "dette"; }));
+    var debts = sum(S.accounts.filter(function (a) { return a.type === "dette"; }));
+    var rec = { d: today(), t: rnd2(assets - debts), a: rnd2(assets), l: rnd2(debts) };
+    var h = S.history, last = h[h.length - 1];
+    if (last && last.d === rec.d) h[h.length - 1] = rec; else h.push(rec);
+    h.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
+  }
+  function commit() { snapshot(); save(); render(); }
+
+  /* ---------- Affichage ---------- */
   function drawDonut(segs, total) {
     var svg = $("donut"); svg.replaceChildren();
     var R = 46, C = 2 * Math.PI * R, off = 0;
@@ -235,6 +302,83 @@
       svg.append(sv("circle", { cx: 60, cy: 60, r: R, fill: "none", stroke: s.c, "stroke-width": 16,
         "stroke-dasharray": len + " " + (C - len), "stroke-dashoffset": -off, transform: "rotate(-90 60 60)" }));
       off += s.v / total * C;
+    });
+  }
+
+  function renderHistory() {
+    var card = $("histCard"), h = S.history;
+    card.hidden = !S.accounts.length;
+    var chips = $("chips"); chips.replaceChildren();
+    RANGES.forEach(function (r) {
+      var b = el("button", "chip" + (r.k === range ? " on" : ""), r.l); b.type = "button";
+      b.addEventListener("click", function () { range = r.k; renderHistory(); });
+      chips.append(b);
+    });
+    var cur = RANGES.filter(function (r) { return r.k === range; })[0];
+    var cutoff = cur.days ? Date.now() - cur.days * 864e5 : 0;
+    var pts = h.filter(function (p) { return new Date(p.d + "T12:00:00").getTime() >= cutoff; });
+    var svg = $("hChart"); svg.replaceChildren();
+    $("hVar").textContent = ""; $("hVar").className = "var"; $("hFrom").textContent = ""; $("hTo").textContent = "";
+    if (pts.length < 2) {
+      $("hMsg").textContent = "La courbe apparaît dès la deuxième mise à jour : modifie un solde ou ajoute un compte pour enregistrer un nouveau point.";
+      return;
+    }
+    $("hMsg").textContent = "";
+    var W = 320, H = 110, pl = 6, pt = 10, pb = 8;
+    var ts = pts.map(function (p) { return p.t; });
+    var mn = Math.min.apply(null, ts), mx = Math.max.apply(null, ts);
+    if (mx === mn) { mx += 1; mn -= 1; }
+    var padv = (mx - mn) * 0.12; mn -= padv; mx += padv;
+    var t0 = new Date(pts[0].d + "T12:00:00").getTime(), t1 = new Date(pts[pts.length - 1].d + "T12:00:00").getTime();
+    function X(p) { return pl + (new Date(p.d + "T12:00:00").getTime() - t0) / ((t1 - t0) || 1) * (W - 2 * pl); }
+    function Y(p) { return pt + (1 - (p.t - mn) / (mx - mn)) * (H - pt - pb); }
+    var d = pts.map(function (p, i) { return (i ? "L" : "M") + X(p).toFixed(1) + " " + Y(p).toFixed(1); }).join(" ");
+    var defs = sv("defs", {}), g = sv("linearGradient", { id: "hg", x1: 0, y1: 0, x2: 0, y2: 1 });
+    g.append(sv("stop", { offset: "0%", "stop-color": "var(--accent)", "stop-opacity": ".32" }), sv("stop", { offset: "100%", "stop-color": "var(--accent)", "stop-opacity": "0" }));
+    defs.append(g); svg.append(defs);
+    svg.append(sv("path", { d: d + " L" + X(pts[pts.length - 1]).toFixed(1) + " " + H + " L" + X(pts[0]).toFixed(1) + " " + H + " Z", fill: "url(#hg)" }));
+    svg.append(sv("path", { d: d, fill: "none", stroke: "var(--accent)", "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    var lp = pts[pts.length - 1];
+    svg.append(sv("circle", { cx: X(lp).toFixed(1), cy: Y(lp).toFixed(1), r: 4, fill: "var(--accent)" }));
+    var diff = lp.t - pts[0].t, ratio = pts[0].t ? diff / Math.abs(pts[0].t) * 100 : 0;
+    var v = $("hVar");
+    v.textContent = hidden ? "••••" : (diff >= 0 ? "+" : "−") + nf0.format(Math.abs(diff)).replace(/^-/, "") + " (" + (diff >= 0 ? "+" : "−") + pc(Math.abs(ratio)) + ")";
+    v.className = "var " + (diff >= 0 ? "pos" : "neg");
+    var fd = function (p) { return new Date(p.d + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "2-digit" }); };
+    $("hFrom").textContent = fd(pts[0]); $("hTo").textContent = fd(lp);
+  }
+
+  function renderInterest() {
+    var card = $("intCard");
+    var earn = S.accounts.filter(function (a) { return a.type !== "dette" && a.rate > 0; });
+    var cost = S.accounts.filter(function (a) { return a.type === "dette" && a.rate > 0; });
+    card.hidden = !(earn.length || cost.length);
+    if (card.hidden) return;
+    var ye = earn.reduce(function (s, a) { return s + a.balance * a.rate / 100; }, 0);
+    var yc = cost.reduce(function (s, a) { return s + a.balance * a.rate / 100; }, 0);
+    $("iTot").textContent = money0(ye) + " / an";
+    $("iSub").textContent = (hidden ? "•••• €" : nf0.format(ye / 12)) + " par mois, avant impôts et prélèvements sociaux. Estimation sur les soldes actuels."
+      + (yc > 0 ? " Intérêts de tes dettes : environ " + money0(yc) + " par an." : "");
+    var list = $("iList"); list.replaceChildren();
+    earn.concat(cost).sort(function (a, b) { return b.balance * b.rate - a.balance * a.rate; }).forEach(function (a) {
+      var row = el("div", "il"), l = el("div");
+      l.append(el("div", "", a.name + (a.inst ? " · " + a.inst : "")), el("div", "s", pc(a.rate) + " brut" + (a.type === "dette" ? " (à payer)" : "")));
+      row.append(l, el("div", "r" + (a.type === "dette" ? " neg" : ""), (a.type === "dette" ? "−" : "") + money0(a.balance * a.rate / 100)));
+      list.append(row);
+    });
+  }
+
+  function renderTop() {
+    var assets = S.accounts.filter(function (a) { return a.type !== "dette"; });
+    var total = sum(assets), all = [];
+    assets.forEach(function (a) { a.lines.forEach(function (l) { all.push({ label: l.label, acc: a.name, amount: l.amount }); }); });
+    $("topCard").hidden = !all.length;
+    var box = $("topList"); box.replaceChildren();
+    all.sort(function (x, y) { return y.amount - x.amount; }).slice(0, 6).forEach(function (l) {
+      var row = el("div", "tl"), left = el("div", "l");
+      left.append(el("div", "n", l.label), el("div", "s", l.acc + (total > 0 ? " · " + pc(l.amount / total * 100) + " du total" : "")));
+      row.append(left, el("div", "r", money0(l.amount)));
+      box.append(row);
     });
   }
 
@@ -255,12 +399,14 @@
       var v = sum(assets.filter(function (a) { return a.type === t.k; }));
       if (v <= 0) return;
       segs.push({ v: v, c: t.c });
-      var li = el("div"); var d = el("span", "dot"); d.style.background = t.c;
+      var li = el("div"), d = el("span", "dot"); d.style.background = t.c;
       li.append(d, el("span", "t", t.l), el("span", "p", Math.round(v / pos * 100) + " %"));
       legend.append(li);
     });
     $("allocCard").hidden = !segs.length || pos <= 0;
     if (segs.length && pos > 0) drawDonut(segs, pos);
+
+    renderHistory(); renderInterest(); renderTop();
 
     var app = $("app"); app.replaceChildren();
     if (!accs.length) { app.append(el("div", "empty", "Aucun compte pour l'instant. Touche « Ajouter un compte » pour commencer.")); return; }
@@ -268,7 +414,7 @@
       var list = accs.filter(function (a) { return a.type === t.k; }).sort(function (a, b) { return b.balance - a.balance; });
       if (!list.length) return;
       var g = el("section", "grp");
-      var gh = el("div", "gh"); var d = el("span", "dot"); d.style.background = t.c;
+      var gh = el("div", "gh"), d = el("span", "dot"); d.style.background = t.c;
       gh.append(d, el("span", "gn", t.l), el("span", "gs", money(t.k === "dette" ? -sum(list) : sum(list))));
       var box = el("div", "list");
       list.forEach(function (a) {
@@ -278,8 +424,18 @@
         var mid = el("div", "mid");
         mid.append(el("div", "n", a.name),
           el("div", "s", (a.inst ? a.inst + " · " : "") + "maj " + new Date(a.updated).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })));
+        var sorted = a.lines.slice().sort(function (x, y) { return y.amount - x.amount; });
+        var lw = el("div", "lw");
+        sorted.slice(0, 4).forEach(function (l) {
+          var ln = el("div", "ln");
+          ln.append(el("span", "", l.label), el("span", "", money0(l.amount) + (a.balance > 0 ? " · " + Math.round(l.amount / a.balance * 100) + " %" : "")));
+          lw.append(ln);
+        });
+        if (sorted.length > 4) lw.append(el("div", "ln", "+ " + (sorted.length - 4) + " autre(s) ligne(s)"));
+        if (a.rate > 0) mid.append(el("span", "rt", pc(a.rate) + " brut · ≈ " + money0(a.balance * a.rate / 100) + " / an"));
         if (a.note) mid.append(el("div", "nt", a.note.split("\n")[0]));
         b.append(av, mid, el("div", "a" + (t.k === "dette" ? " neg" : ""), money(t.k === "dette" ? -a.balance : a.balance)));
+        if (sorted.length) b.append(lw);
         b.addEventListener("click", function () { openForm(a); });
         box.append(b);
       });
@@ -287,6 +443,32 @@
     });
   }
 
+  /* ---------- Formulaire ---------- */
+  function addLineRow(l) {
+    var row = el("div", "lrow");
+    var a = el("input"); a.placeholder = "Libellé (ex. Imadis Groupe)"; a.value = l ? l.label : "";
+    var b = el("input"); b.setAttribute("inputmode", "decimal"); b.placeholder = "Montant €"; b.value = l ? String(l.amount).replace(".", ",") : "";
+    var x = el("button", "lx", "✕"); x.type = "button"; x.setAttribute("aria-label", "Supprimer la ligne");
+    x.addEventListener("click", function () { row.remove(); updLines(); });
+    a.addEventListener("input", updLines); b.addEventListener("input", updLines);
+    row.append(a, b, x); $("f-lines").append(row);
+  }
+  function readLines() {
+    var out = [];
+    Array.prototype.forEach.call($("f-lines").children, function (r) {
+      var i = r.querySelectorAll("input"), amt = parseAmount(i[1].value), lab = i[0].value.trim();
+      if (lab && amt !== null && amt !== 0) out.push({ id: newId(), label: lab, amount: amt });
+    });
+    return out;
+  }
+  function updLines() {
+    var ls = readLines(), h = $("lineHint");
+    if (!ls.length) { h.textContent = ""; return; }
+    var tot = sum(ls.map(function (l) { return { balance: l.amount }; })), bal = parseAmount($("f-bal").value);
+    var txt = "Somme des lignes : " + nf.format(tot);
+    if (bal !== null) txt += tot > bal + 0.005 ? " — dépasse le solde du compte." : " · reste non détaillé : " + nf.format(rnd2(bal - tot));
+    h.textContent = txt;
+  }
   function openForm(a) {
     editing = a || null; delArmed = false;
     $("formTitle").textContent = a ? "Modifier le compte" : "Nouveau compte";
@@ -294,7 +476,11 @@
     $("f-inst").value = a ? (a.inst || "") : "";
     $("f-type").value = a ? a.type : "courant";
     $("f-bal").value = a ? String(a.balance).replace(".", ",") : "";
+    $("f-rate").value = a && a.rate > 0 ? String(a.rate).replace(".", ",") : "";
     $("f-note").value = a ? (a.note || "") : "";
+    $("f-lines").replaceChildren();
+    if (a) a.lines.forEach(addLineRow);
+    updLines();
     $("delWrap").hidden = !a;
     $("del").textContent = "Supprimer ce compte";
     $("ovForm").hidden = false;
@@ -306,19 +492,21 @@
     e.preventDefault();
     var bal = parseAmount($("f-bal").value);
     if (bal === null) { $("f-bal").focus(); return; }
+    var rate = parseAmount($("f-rate").value);
     var rec = { name: $("f-name").value.trim() || "Compte", inst: $("f-inst").value.trim(), type: $("f-type").value,
-                balance: bal, note: $("f-note").value.trim(), updated: new Date().toISOString() };
-    var target = rec;
-    if (editing) { Object.assign(editing, rec); target = editing; }
-    else { rec.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); S.accounts.push(rec); }
-    save(); persist(target); closeForm(); render();
+                balance: bal, rate: rate > 0 ? rate : 0, lines: readLines(), note: $("f-note").value.trim(), updated: new Date().toISOString() };
+    if (editing) { Object.assign(editing, rec); }
+    else { rec.id = newId(); S.accounts.push(rec); }
+    commit(); closeForm();
   });
+  $("addLine").addEventListener("click", function () { addLineRow(null); });
+  $("f-bal").addEventListener("input", updLines);
   $("cancel").addEventListener("click", closeForm);
   $("del").addEventListener("click", function () {
     if (!delArmed) { delArmed = true; $("del").textContent = "Confirmer la suppression"; return; }
     var gone = editing;
     S.accounts = S.accounts.filter(function (a) { return a !== gone; });
-    save(); removeRemote(gone); closeForm(); render();
+    commit(); closeForm();
   });
   $("add").addEventListener("click", function () { openForm(null); });
   $("eye").addEventListener("click", function () {
@@ -327,33 +515,193 @@
     render();
   });
 
+  /* ---------- Sauvegarde ---------- */
+  var enc = new TextEncoder(), dec = new TextDecoder(), PREFIX = "PATRIMOINE1:";
+  function b64(u8) { var s = ""; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); }
+  function unb64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function hasCrypto() { return !!(window.crypto && window.crypto.subtle); }
+  async function deriveKey(pass, salt) {
+    var km = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: 250000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function encryptText(text, pass) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    var ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, await deriveKey(pass, salt), enc.encode(text)));
+    var out = new Uint8Array(28 + ct.length); out.set(salt, 0); out.set(iv, 16); out.set(ct, 28);
+    return PREFIX + b64(out);
+  }
+  async function decryptText(blob, pass) {
+    var u = unb64(blob.slice(PREFIX.length));
+    var pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(16, 28) }, await deriveKey(pass, u.slice(0, 16)), u.slice(28));
+    return dec.decode(pt);
+  }
+  var bkTimer = null, bkSeq = 0;
+  async function refreshBackup() {
+    var seq = ++bkSeq, pass = $("bk-pass").value, txt = JSON.stringify(S);
+    try {
+      if (pass) {
+        if (!hasCrypto()) { $("bkState").textContent = "Chiffrement indisponible dans ce navigateur."; $("bk").value = txt; return; }
+        $("bkState").textContent = "Chiffrement…";
+        var c = await encryptText(txt, pass);
+        if (seq !== bkSeq) return;
+        $("bk").value = c; $("bkState").textContent = "Sauvegarde chiffrée : garde bien ton mot de passe, il est impossible de la rouvrir sans lui.";
+      } else { $("bk").value = txt; $("bkState").textContent = "Sauvegarde en clair : elle contient tes montants."; }
+    } catch (e) { $("bkState").textContent = "Impossible de générer la sauvegarde."; }
+  }
   $("openBk").addEventListener("click", function () {
-    $("bk").value = JSON.stringify(S); $("rs").value = ""; $("bkMsg").textContent = ""; $("copy").textContent = "Copier";
-    $("ovBk").hidden = false;
+    $("bk-pass").value = ""; $("rs").value = ""; $("rs-pass").value = ""; $("bkMsg").textContent = ""; $("copy").textContent = "Copier";
+    refreshBackup(); $("ovBk").hidden = false;
   });
+  $("bk-pass").addEventListener("input", function () { clearTimeout(bkTimer); bkTimer = setTimeout(refreshBackup, 350); });
   $("closeBk").addEventListener("click", function () { $("ovBk").hidden = true; });
-  $("copy").addEventListener("click", function () {
-    var ta = $("bk"); ta.focus(); ta.select();
-    var done = function () { $("copy").textContent = "Copié ✓"; };
+  function copyText() {
+    var ta = $("bk"), done = function () { $("copy").textContent = "Copié ✓"; };
+    ta.focus(); ta.select();
     try { navigator.clipboard.writeText(ta.value).then(done, function () { try { document.execCommand("copy"); done(); } catch (e) {} }); }
     catch (e) { try { document.execCommand("copy"); done(); } catch (e2) {} }
+  }
+  $("copy").addEventListener("click", copyText);
+  $("share").addEventListener("click", function () {
+    var txt = $("bk").value;
+    if (navigator.share) { navigator.share({ title: "Sauvegarde patrimoine", text: txt }).catch(function () {}); }
+    else { copyText(); }
   });
-  $("restore").addEventListener("click", function () {
+  $("restore").addEventListener("click", async function () {
+    var raw = $("rs").value.trim();
     try {
-      var r = JSON.parse($("rs").value);
+      if (raw.indexOf(PREFIX) === 0) {
+        var p = $("rs-pass").value;
+        if (!p) { $("bkMsg").textContent = "Cette sauvegarde est chiffrée : saisis son mot de passe."; return; }
+        try { raw = await decryptText(raw, p); } catch (e) { $("bkMsg").textContent = "Mot de passe incorrect."; return; }
+      }
+      var r = JSON.parse(raw);
       if (!r || !Array.isArray(r.accounts)) throw new Error("format");
-      r.accounts = r.accounts.filter(function (a) { return a && typeof a.balance === "number" && a.name; });
-      r.accounts.forEach(function (a, i) { if (!a.id) a.id = "r" + Date.now().toString(36) + i; });
-      S = { v: 1, accounts: r.accounts }; save(); render(); pushAll(S.accounts);
-      $("bkMsg").textContent = r.accounts.length + " compte(s) restauré(s).";
+      S = normalize(r);
+      if (!S.history.length || S.history[S.history.length - 1].d !== today()) snapshot();
+      save(); render();
+      $("bkMsg").textContent = S.accounts.length + " compte(s) restauré(s).";
     } catch (e) { $("bkMsg").textContent = "Texte non reconnu : colle la sauvegarde complète."; }
   });
 
+  /* ---------- Code de verrouillage ---------- */
+  var pin = { v: "", cb: null, cancel: null, forgot: null }, forgotArmed = false, locked = false, fails = 0;
+  function drawDots() {
+    var d = $("dots"); d.replaceChildren();
+    for (var i = 0; i < 6; i++) d.append(el("span", i < pin.v.length ? "on" : ""));
+  }
+  function pressKey(k) {
+    if (!pin.cb) return;
+    if (k === "⌫") pin.v = pin.v.slice(0, -1); else if (pin.v.length < 6) pin.v += k;
+    drawDots();
+    if (pin.v.length === 6) {
+      var cb = pin.cb, v = pin.v;
+      setTimeout(function () { if (pin.cb === cb) { pin.v = ""; drawDots(); cb(v); } }, 120);
+    }
+  }
+  function buildPad() {
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].forEach(function (k) {
+      var b = el("button", "pk", k); b.type = "button";
+      if (!k) b.style.visibility = "hidden";
+      b.addEventListener("click", function () { pressKey(k); });
+      $("pad").append(b);
+    });
+    $("lcancel").addEventListener("click", function () { if (pin.cancel) pin.cancel(); });
+    $("lforgot").addEventListener("click", function () {
+      if (!forgotArmed) { forgotArmed = true; $("lforgot").textContent = "Touche encore pour effacer toutes les données"; return; }
+      if (pin.forgot) pin.forgot();
+    });
+  }
+  function askPin(title, sub, opts) {
+    opts = opts || {};
+    return new Promise(function (res) {
+      $("lt").textContent = title; $("ls").textContent = sub || "";
+      pin.v = ""; drawDots(); forgotArmed = false; $("lforgot").textContent = "Code oublié ?";
+      $("lcancel").hidden = !opts.cancel; $("lforgot").hidden = !opts.forgot;
+      $("lock").hidden = false;
+      pin.cb = function (v) { pin.cb = null; res(v); };
+      pin.cancel = function () { pin.cb = null; res(null); };
+      pin.forgot = function () { pin.cb = null; res(FORGOT); };
+    });
+  }
+  function closeLock() { pin.cb = null; $("lock").hidden = true; }
+  function pinStored() { try { return JSON.parse(localStorage.getItem(PINK)); } catch (e) { return null; } }
+  async function hashPin(p, salt) {
+    var km = await crypto.subtle.importKey("raw", enc.encode(p), "PBKDF2", false, ["deriveBits"]);
+    return b64(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: 150000, hash: "SHA-256" }, km, 256)));
+  }
+  async function storePin(p) {
+    var salt = crypto.getRandomValues(new Uint8Array(16));
+    localStorage.setItem(PINK, JSON.stringify({ s: b64(salt), h: await hashPin(p, salt) }));
+  }
+  async function checkPin(p) {
+    var st = pinStored(); if (!st) return true;
+    return (await hashPin(p, unb64(st.s))) === st.h;
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function lockFlow() {
+    if (!pinStored() || locked) return;
+    locked = true;
+    var sub = "";
+    for (;;) {
+      var p = await askPin("Entre ton code", sub, { forgot: true });
+      if (p === FORGOT) {
+        try { localStorage.removeItem(KEY); localStorage.removeItem(PINK); } catch (e) {}
+        S = normalize(null); render(); break;
+      }
+      if (await checkPin(p)) { fails = 0; break; }
+      fails++; sub = "Code incorrect";
+      if (fails >= 5) { $("ls").textContent = "Trop d'essais : attends 30 secondes"; await sleep(30000); fails = 3; sub = ""; }
+    }
+    closeLock(); locked = false;
+  }
+  function openPinSheet(msg) {
+    var has = !!pinStored(), box = $("pinBtns"); box.replaceChildren();
+    $("pinMsg").textContent = msg || (has ? "Un code est actif." : "Aucun code défini.");
+    if (!hasCrypto()) { $("pinMsg").textContent = "Le code n'est pas disponible dans ce navigateur."; $("ovPin").hidden = false; return; }
+    var b1 = el("button", "btn pri", has ? "Changer le code" : "Définir un code"); b1.type = "button";
+    b1.addEventListener("click", function () { changePin(has); });
+    box.append(b1);
+    if (has) { var b2 = el("button", "btn del", "Désactiver"); b2.type = "button"; b2.addEventListener("click", disablePin); box.append(b2); }
+    $("ovPin").hidden = false;
+  }
+  async function verifyCurrent() {
+    var cur = await askPin("Code actuel", "", { cancel: true });
+    if (cur === null) return false;
+    return await checkPin(cur);
+  }
+  async function changePin(has) {
+    $("ovPin").hidden = true;
+    if (has && !(await verifyCurrent())) { closeLock(); openPinSheet("Code actuel incorrect ou saisie annulée."); return; }
+    var a = await askPin("Nouveau code", "6 chiffres", { cancel: true });
+    if (a === null) { closeLock(); openPinSheet(""); return; }
+    var b = await askPin("Confirme le code", "", { cancel: true });
+    closeLock();
+    if (b === null) { openPinSheet(""); return; }
+    if (a !== b) { openPinSheet("Les deux codes sont différents : rien n'a changé."); return; }
+    try { await storePin(a); openPinSheet("Code enregistré."); } catch (e) { openPinSheet("Impossible d'enregistrer le code."); }
+  }
+  async function disablePin() {
+    $("ovPin").hidden = true;
+    var ok = await verifyCurrent(); closeLock();
+    if (!ok) { openPinSheet("Code incorrect ou saisie annulée."); return; }
+    try { localStorage.removeItem(PINK); } catch (e) {}
+    openPinSheet("Code désactivé.");
+  }
+  $("openPin").addEventListener("click", function () { openPinSheet(""); });
+  $("closePin").addEventListener("click", function () { $("ovPin").hidden = true; });
+  var hiddenAt = 0;
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { hiddenAt = Date.now(); }
+    else if (hiddenAt && Date.now() - hiddenAt > 20000 && pinStored()) { lockFlow(); }
+  });
+
+  /* ---------- Démarrage ---------- */
   TYPES.forEach(function (t) { var o = el("option", "", t.l); o.value = t.k; $("f-type").append(o); });
-  [$("ovForm"), $("ovBk")].forEach(function (ov) { ov.addEventListener("click", function (e) { if (e.target === ov) ov.hidden = true; }); });
-  $("migBtn").addEventListener("click", function () { $("mig").hidden = true; pushAll(S.accounts); });
+  [$("ovForm"), $("ovBk"), $("ovPin")].forEach(function (ov) { ov.addEventListener("click", function (e) { if (e.target === ov) ov.hidden = true; }); });
+  buildPad();
   if (!storageOk) $("warn").hidden = false;
   render();
+  lockFlow();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 })();
 </script>
