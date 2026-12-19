@@ -13,7 +13,7 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#0b0c10; --card:#17191f; --text:#f1f2f5; --muted:#9097a3; --line:#262a32; --accent:#7aa7ff; --neg:#ff7b6b; --pos:#4cd08d; --shadow:none; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 -apple-system, system-ui, "SF Pro Text", sans-serif;
-         padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 100px); max-width:560px; margin-inline:auto; }
+         padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 40px); max-width:560px; margin-inline:auto; }
   button { font:inherit; color:inherit; }
   [hidden] { display:none !important; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -96,7 +96,16 @@
   .row { all:unset; display:flex; flex-wrap:wrap; align-items:flex-start; gap:0 12px; width:100%; box-sizing:border-box; padding:13px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
   .row:last-child { border-bottom:0; }
   .row:active { background:var(--bg); }
-  .av { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; font-weight:700; font-size:15px; flex:none; }
+  .avw { position:relative; flex:none; }
+  .av { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; font-weight:700; font-size:16px; color:#fff; }
+  .bd { position:absolute; right:-6px; bottom:-6px; width:19px; height:19px; border-radius:50%; background:var(--card); display:grid; place-items:center; box-shadow:0 0 0 1.5px var(--card), 0 1px 3px rgba(0,0,0,.18); }
+  .gh svg { flex:none; }
+  .alloc .lg svg { width:11px; height:11px; flex:none; }
+  .sec { display:flex; justify-content:space-between; align-items:center; margin:6px 2px 10px; }
+  .sec h2 { margin:0; font-size:18px; }
+  .addb { background:var(--accent); color:#fff; border:0; border-radius:20px; padding:8px 16px; font-weight:600; font-size:14px; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { .addb { color:#0b0c10; } }
+  .ver { text-align:center; color:var(--muted); font-size:11px; padding:2px 0 8px; }
   .mid { flex:1; min-width:0; }
   .n { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .s { color:var(--muted); font-size:12px; }
@@ -109,6 +118,7 @@
   .a { font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; padding-top:1px; }
   .empty { text-align:center; color:var(--muted); padding:36px 12px; }
 </style>
+<div class="sec"><h2>Mes comptes</h2><button class="addb" id="add">+ Ajouter un compte</button></div>
 <main id="app"></main>
 
 <style>
@@ -120,7 +130,7 @@
   @media (prefers-color-scheme: dark) { .fab { color:#0b0c10; } }
 </style>
 <div class="foot"><button class="link" id="openBk">Sauvegarde / restauration</button><button class="link" id="openPin">Code de verrouillage</button></div>
-<button class="fab" id="add">+ Ajouter un compte</button>
+<div class="ver">Version 2.1</div>
 
 <style>
   .ov { position:fixed; inset:0; background:rgba(8,10,16,.55); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
@@ -154,6 +164,8 @@
     <input id="f-inst" placeholder="Ex. CIC, Fortuneo">
     <label for="f-type">Type</label>
     <select id="f-type"></select>
+    <label for="f-color">Couleur de la banque</label>
+    <div class="two"><div><input id="f-color" type="color" value="#64748b" style="height:46px;padding:4px"></div><div><button type="button" class="btn" id="colorReset" style="width:100%">Couleur par défaut</button></div></div>
     <div class="two">
       <div><label for="f-bal">Solde actuel (€)</label><input id="f-bal" inputmode="decimal" placeholder="0" required></div>
       <div><label for="f-rate">Taux annuel brut (%)</label><input id="f-rate" inputmode="decimal" placeholder="Ex. 3,5"></div>
@@ -245,6 +257,33 @@
   var RANGES = [{ k: "3m", l: "3 mois", days: 92 }, { k: "1y", l: "1 an", days: 366 }, { k: "all", l: "Tout", days: 0 }];
   var NS = "http://www.w3.org/2000/svg";
   var FORGOT = "__forgot__";
+  var BANKS = [[/\bcic\b/, "#25368B"], [/caisse d.?[ée]pargne/, "#ED1B2F"], [/fortuneo/, "#1FA463"], [/\bgmf\b/, "#0B5CAB"], [/linxea/, "#E36B1C"],
+    [/amex|american express/, "#006FCF"], [/bnp/, "#00915A"], [/soci[ée]t[ée] g[ée]n[ée]rale/, "#E9041E"], [/cr[ée]dit agricole/, "#007F6D"],
+    [/banque postale/, "#0B3C7D"], [/boursorama|bourso/, "#E6007E"], [/\blcl\b/, "#1A4B9B"], [/revolut/, "#0075EB"], [/trade republic/, "#222222"]];
+  var FALLBACK = ["#64748b", "#0ea5a4", "#a16207", "#7c3aed", "#db2777", "#0369a1"];
+  function bankColor(a) {
+    if (a.color) return a.color;
+    var s = (a.inst || a.name || "").toLowerCase();
+    for (var i = 0; i < BANKS.length; i++) if (BANKS[i][0].test(s)) return BANKS[i][1];
+    var hs = 0; for (var j = 0; j < s.length; j++) hs = (hs * 31 + s.charCodeAt(j)) % 997;
+    return FALLBACK[hs % FALLBACK.length];
+  }
+  function shapeSvg(k, color, size) {
+    var s = sv("svg", { viewBox: "0 0 12 12", width: size, height: size, "aria-hidden": "true" }), f = { fill: color };
+    var m = {
+      courant: ["circle", { cx: 6, cy: 6, r: 5 }],
+      livret: ["rect", { x: 1.5, y: 1.5, width: 9, height: 9, rx: 2 }],
+      av: ["polygon", { points: "6,0.5 11.5,6 6,11.5 0.5,6" }],
+      pea: ["polygon", { points: "6,1 11.5,10.5 0.5,10.5" }],
+      cto: ["polygon", { points: "3,1.2 9,1.2 11.5,6 9,10.8 3,10.8 0.5,6" }],
+      per: ["path", { d: "M4.5 1h3v3.5H11v3H7.5V11h-3V7.5H1v-3h3.5z" }],
+      immo: ["polygon", { points: "6,0.8 11.5,5.5 10,5.5 10,11 2,11 2,5.5 0.5,5.5" }],
+      autre: ["circle", { cx: 6, cy: 6, r: 4, fill: "none", stroke: color, "stroke-width": 2 }],
+      dette: ["polygon", { points: "0.5,1.5 11.5,1.5 6,11" }]
+    }[k] || ["circle", { cx: 6, cy: 6, r: 5 }];
+    var a = m[1]; if (!a.stroke) { for (var q in f) a[q] = f[q]; }
+    s.append(sv(m[0], a)); return s;
+  }
   var storageOk = true, S = load(), hidden = false, editing = null, delArmed = false, range = "all";
   try { hidden = localStorage.getItem(HIDE) === "1"; } catch (e) {}
 
@@ -275,6 +314,7 @@
       if (!Array.isArray(a.lines)) a.lines = [];
       a.lines = a.lines.filter(function (l) { return l && l.label && typeof l.amount === "number"; });
       if (typeof a.rate !== "number" || !(a.rate > 0)) a.rate = 0;
+      if (typeof a.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(a.color)) delete a.color;
       if (!a.updated) a.updated = new Date().toISOString();
       return a;
     });
@@ -399,8 +439,8 @@
       var v = sum(assets.filter(function (a) { return a.type === t.k; }));
       if (v <= 0) return;
       segs.push({ v: v, c: t.c });
-      var li = el("div"), d = el("span", "dot"); d.style.background = t.c;
-      li.append(d, el("span", "t", t.l), el("span", "p", Math.round(v / pos * 100) + " %"));
+      var li = el("div");
+      li.append(shapeSvg(t.k, t.c, 11), el("span", "t", t.l), el("span", "p", Math.round(v / pos * 100) + " %"));
       legend.append(li);
     });
     $("allocCard").hidden = !segs.length || pos <= 0;
@@ -414,13 +454,15 @@
       var list = accs.filter(function (a) { return a.type === t.k; }).sort(function (a, b) { return b.balance - a.balance; });
       if (!list.length) return;
       var g = el("section", "grp");
-      var gh = el("div", "gh"), d = el("span", "dot"); d.style.background = t.c;
-      gh.append(d, el("span", "gn", t.l), el("span", "gs", money(t.k === "dette" ? -sum(list) : sum(list))));
+      var gh = el("div", "gh");
+      gh.append(shapeSvg(t.k, t.c, 13), el("span", "gn", t.l), el("span", "gs", money(t.k === "dette" ? -sum(list) : sum(list))));
       var box = el("div", "list");
       list.forEach(function (a) {
         var b = el("button", "row"); b.type = "button";
-        var av = el("div", "av", (a.inst || a.name || "?").charAt(0).toUpperCase());
-        av.style.background = t.c + "26"; av.style.color = t.c;
+        var avw = el("div", "avw"), av = el("div", "av", (a.inst || a.name || "?").charAt(0).toUpperCase());
+        av.style.background = bankColor(a);
+        var bd = el("div", "bd"); bd.append(shapeSvg(t.k, t.c, 12)); bd.title = t.l;
+        avw.append(av, bd);
         var mid = el("div", "mid");
         mid.append(el("div", "n", a.name),
           el("div", "s", (a.inst ? a.inst + " · " : "") + "maj " + new Date(a.updated).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })));
@@ -434,7 +476,7 @@
         if (sorted.length > 4) lw.append(el("div", "ln", "+ " + (sorted.length - 4) + " autre(s) ligne(s)"));
         if (a.rate > 0) mid.append(el("span", "rt", pc(a.rate) + " brut · ≈ " + money0(a.balance * a.rate / 100) + " / an"));
         if (a.note) mid.append(el("div", "nt", a.note.split("\n")[0]));
-        b.append(av, mid, el("div", "a" + (t.k === "dette" ? " neg" : ""), money(t.k === "dette" ? -a.balance : a.balance)));
+        b.append(avw, mid, el("div", "a" + (t.k === "dette" ? " neg" : ""), money(t.k === "dette" ? -a.balance : a.balance)));
         if (sorted.length) b.append(lw);
         b.addEventListener("click", function () { openForm(a); });
         box.append(b);
@@ -469,8 +511,10 @@
     if (bal !== null) txt += tot > bal + 0.005 ? " — dépasse le solde du compte." : " · reste non détaillé : " + nf.format(rnd2(bal - tot));
     h.textContent = txt;
   }
+  var colorChoice;
   function openForm(a) {
-    editing = a || null; delArmed = false;
+    editing = a || null; delArmed = false; colorChoice = undefined;
+    $("f-color").value = bankColor(a || { inst: "", name: "" });
     $("formTitle").textContent = a ? "Modifier le compte" : "Nouveau compte";
     $("f-name").value = a ? a.name : "";
     $("f-inst").value = a ? (a.inst || "") : "";
@@ -495,11 +539,17 @@
     var rate = parseAmount($("f-rate").value);
     var rec = { name: $("f-name").value.trim() || "Compte", inst: $("f-inst").value.trim(), type: $("f-type").value,
                 balance: bal, rate: rate > 0 ? rate : 0, lines: readLines(), note: $("f-note").value.trim(), updated: new Date().toISOString() };
+    var target = editing;
     if (editing) { Object.assign(editing, rec); }
-    else { rec.id = newId(); S.accounts.push(rec); }
+    else { rec.id = newId(); S.accounts.push(rec); target = rec; }
+    if (colorChoice === null) delete target.color; else if (colorChoice) target.color = colorChoice;
     commit(); closeForm();
   });
   $("addLine").addEventListener("click", function () { addLineRow(null); });
+  $("f-color").addEventListener("input", function () { colorChoice = $("f-color").value; });
+  $("colorReset").addEventListener("click", function () {
+    colorChoice = null; $("f-color").value = bankColor({ inst: $("f-inst").value, name: $("f-name").value });
+  });
   $("f-bal").addEventListener("input", updLines);
   $("cancel").addEventListener("click", closeForm);
   $("del").addEventListener("click", function () {
